@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Câmera: coletar fotos e testar o modelo</title>
+<style>
+  :root {
+    --fundo: #f1f3f4; --cartao: #fff; --texto: #202124; --suave: #5f6368; --borda: #dadce0;
+    --azul: #1a73e8; --azul-claro: #e8f0fe; --vermelho: #d93025; --verde: #188038; --verde-claro: #e6f4ea;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--fundo); color: var(--texto); }
+  header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 14px 24px; background: var(--cartao); border-bottom: 1px solid var(--borda); }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  #status { color: var(--suave); font-size: 13px; }
+  main { display: grid; grid-template-columns: minmax(320px, 1.25fr) minmax(300px, 1fr) minmax(280px, 1fr); gap: 20px; padding: 20px 24px; align-items: start; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr 1fr; } #col-classes { grid-column: 1 / -1; } }
+  @media (max-width: 700px) { main { grid-template-columns: 1fr; } }
+  .painel { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 16px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+  h2 .passo { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--azul); color: #fff; font-size: 12px; }
+  .suave { color: var(--suave); font-size: 13px; }
+  button, select, input { font: inherit; }
+  button { cursor: pointer; border: 1px solid var(--borda); background: #fff; color: var(--azul); border-radius: 6px; padding: 7px 12px; font-weight: 500; }
+  button:hover:not(:disabled) { background: var(--azul-claro); }
+  button:disabled { color: #9aa0a6; cursor: not-allowed; }
+  button.primario { background: var(--azul); border-color: var(--azul); color: #fff; }
+  button.primario:hover:not(:disabled) { background: #1765cc; }
+  button.primario:disabled { background: #c6dafc; border-color: #c6dafc; color: #fff; }
+  code { background: var(--fundo); padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+
+  /* classes */
+  #lista-classes { display: grid; gap: 12px; }
+  .classe { border: 2px solid var(--borda); border-radius: 8px; padding: 10px 12px; }
+  .classe.ativa { border-color: var(--azul); background: #fafcff; }
+  .classe-topo { display: flex; align-items: center; gap: 10px; }
+  .classe-nome { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .classe-contagem { color: var(--suave); font-size: 13px; margin-right: auto; white-space: nowrap; }
+  .classe.ativa .btn-usar { background: var(--azul); color: #fff; border-color: var(--azul); }
+  .btn-excluir { color: var(--vermelho); }
+  .btn-excluir:hover:not(:disabled) { background: #fce8e6; }
+  .miniaturas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; max-height: 196px; overflow-y: auto; }
+  .miniaturas:empty::before { content: "Nenhuma foto ainda."; color: var(--suave); font-size: 13px; }
+  .miniaturas figure { position: relative; margin: 0; width: 60px; height: 60px; border-radius: 6px; overflow: hidden; background: var(--fundo); flex: none; }
+  .miniaturas img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .miniaturas figure.pendente img { opacity: .5; }
+  .miniaturas .apagar { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; padding: 0; line-height: 18px; border-radius: 50%; border: 0; background: rgba(32,33,36,.75); color: #fff; font-size: 15px; display: none; }
+  .miniaturas figure:not(.pendente):hover .apagar, .miniaturas .apagar:focus-visible { display: block; }
+  #form-classe { display: flex; gap: 8px; margin-top: 12px; }
+  #form-classe input { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--borda); border-radius: 6px; }
+  #aviso-equilibrio { margin: 10px 0 0; color: #b06000; font-size: 13px; }
+
+  /* câmera */
+  .video-quadro { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #202124; }
+  .video-quadro video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .video-quadro.espelhado video { transform: scaleX(-1); }
+  #aviso-camera { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: #e8eaed; }
+  #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .12s; }
+  #flash.on { opacity: .35; transition: none; }
+  #rec { position: absolute; top: 10px; left: 10px; display: none; align-items: center; gap: 6px; background: rgba(32,33,36,.7); color: #fff; font-size: 12px; padding: 3px 8px; border-radius: 12px; }
+  #rec::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--vermelho); }
+  .gravando-agora #rec { display: flex; }
+  .linha { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .linha select { padding: 5px 8px; border: 1px solid var(--borda); border-radius: 6px; max-width: 100%; }
+  #alvo { margin: 14px 0 8px; }
+  #btn-gravar { width: 100%; padding: 12px; font-size: 15px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #btn-gravar.gravando { background: var(--vermelho); border-color: var(--vermelho); }
+
+  /* treino */
+  .coluna { display: grid; gap: 20px; }
+  #epocas { width: 72px; padding: 5px 8px; border: 1px solid var(--borda); border-radius: 6px; }
+  #btn-treinar { flex: 1; }
+  .progresso-trilho { height: 10px; border-radius: 5px; background: var(--azul-claro); overflow: hidden; margin-top: 14px; }
+  #progresso-cheio { height: 100%; width: 0; background: var(--azul); transition: width .3s; }
+  #treino-msg { margin: 10px 0 0; }
+  #treino-msg.erro { color: var(--vermelho); }
+  #treino-msg.ok { color: var(--verde); }
+  #aviso-modelo { margin: 10px 0 0; color: #b06000; font-size: 13px; }
+  #grafico { width: 100%; margin-top: 12px; border: 1px solid var(--borda); border-radius: 6px; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--suave); font-size: 13px; }
+  #log { max-height: 220px; overflow: auto; background: #202124; color: #e8eaed; font-size: 11.5px; padding: 10px; border-radius: 6px; white-space: pre-wrap; word-break: break-word; margin: 8px 0 0; }
+
+  /* teste */
+  .abas { display: flex; gap: 4px; padding: 3px; background: var(--fundo); border-radius: 8px; margin-bottom: 12px; }
+  .abas button { flex: 1; border: 0; background: transparent; color: var(--suave); padding: 6px 8px; }
+  .abas button:hover:not(:disabled) { background: rgba(255,255,255,.6); }
+  .abas button[aria-selected="true"] { background: #fff; color: var(--azul); box-shadow: 0 1px 2px rgba(60,64,67,.3); }
+  #soltar { display: block; width: 100%; min-height: 84px; padding: 12px; border: 2px dashed var(--borda); border-radius: 8px; }
+  #soltar .suave { display: block; font-weight: 400; margin-top: 2px; }
+  #col-teste.arrastando { outline: 2px dashed var(--azul); outline-offset: -6px; background: #fafcff; }
+  #col-teste.arrastando #soltar { border-color: var(--azul); background: var(--azul-claro); }
+  #modo-url { display: flex; gap: 8px; }
+  #url-teste { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--borda); border-radius: 6px; }
+  #previa { margin: 14px auto 0; width: max-content; max-width: 100%; text-align: center; }
+  #previa img { width: 180px; height: 180px; object-fit: cover; border-radius: 8px; background: var(--fundo); display: block; margin: 0 auto; }
+  #previa.achatar img { object-fit: fill; }
+  #previa figcaption { font-size: 12px; color: var(--suave); margin-top: 4px; }
+  #btn-teste { width: 100%; padding: 10px; }
+  #btn-teste.ligado { background: var(--vermelho); border-color: var(--vermelho); color: #fff; }
+  .limiar { display: flex; align-items: center; gap: 10px; margin: 14px 0; }
+  .limiar input { flex: 1; }
+  #veredito { border-radius: 8px; padding: 14px; text-align: center; background: var(--fundo); min-height: 74px; display: grid; place-content: center; }
+  #veredito .principal { font-size: 20px; font-weight: 600; }
+  #veredito .detalhe { font-size: 13px; color: var(--suave); }
+  #veredito.ok { background: var(--verde-claro); }
+  #veredito.ok .principal { color: var(--verde); }
+  #barras { display: grid; gap: 10px; margin-top: 16px; }
+  .barra { display: grid; grid-template-columns: minmax(70px, 120px) 1fr 44px; align-items: center; gap: 10px; }
+  .barra-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .barra-trilho { height: 22px; border-radius: 5px; background: color-mix(in srgb, var(--cor) 18%, #fff); overflow: hidden; }
+  .barra-cheia { height: 100%; width: 0; background: var(--cor); transition: width .15s; }
+  .barra-valor { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .barra.melhor .barra-nome, .barra.melhor .barra-valor { font-weight: 600; }
+  #info-teste { margin: 12px 0 0; }
+
+  footer { padding: 0 24px 24px; color: var(--suave); font-size: 13px; }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #202124; color: #fff; padding: 10px 16px; border-radius: 8px; max-width: min(560px, 90vw); opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Coletar fotos e testar o modelo</h1>
+  <span id="status">conectando à API…</span>
+</header>
+
+<main>
+  <section class="painel" id="col-classes">
+    <h2><span class="passo">1</span> Coletar fotos por classe</h2>
+    <div id="lista-classes"></div>
+    <form id="form-classe">
+      <input id="nova-classe" aria-label="Nome da nova classe" placeholder="nova classe, ex.: marcio_surpreso" maxlength="60" autocomplete="off">
+      <button type="submit">Adicionar classe</button>
+    </form>
+    <p id="aviso-equilibrio" hidden></p>
+    <p class="suave">Dica: 30 a 50 fotos por classe, em quantidades parecidas, variando luz, ângulo e distância.
+      Passe o mouse sobre uma foto para removê-la. Fotos e classes removidas vão para a lixeira, não são apagadas.</p>
+  </section>
+
+  <div class="coluna">
+  <section class="painel" id="col-camera">
+    <h2>Câmera</h2>
+    <div class="video-quadro espelhado" id="quadro">
+      <video id="video" autoplay playsinline muted></video>
+      <div id="aviso-camera">Iniciando a câmera…</div>
+      <div id="flash"></div>
+      <div id="rec">gravando</div>
+    </div>
+    <div class="linha">
+      <select id="sel-camera" hidden aria-label="Câmera"></select>
+      <label><input type="checkbox" id="espelhar" checked> espelhar a visualização</label>
+    </div>
+    <p id="alvo" class="suave">Escolha uma classe à esquerda para gravar.</p>
+    <button id="btn-gravar" class="primario" disabled>Segure para gravar</button>
+    <div class="linha">
+      <label>Fotos por segundo
+        <select id="fps"><option>1</option><option>2</option><option selected>5</option><option>10</option></select>
+      </label>
+      <span id="gravadas" class="suave"></span>
+    </div>
+  </section>
+
+  <section class="painel" id="painel-treino">
+    <h2><span class="passo">2</span> Treinar o modelo</h2>
+    <div class="linha">
+      <label>Épocas <input type="number" id="epocas" min="1" max="500" value="50"></label>
+      <button id="btn-treinar" class="primario">Treinar modelo</button>
+      <button id="btn-cancelar" hidden>Cancelar</button>
+    </div>
+    <div id="progresso" hidden><div class="progresso-trilho"><div id="progresso-cheio"></div></div></div>
+    <p id="treino-msg" class="suave">Treina com todas as fotos das classes ao lado. O modelo atual continua funcionando até o novo ficar pronto.</p>
+    <p id="aviso-modelo" hidden></p>
+    <img id="grafico" hidden alt="Gráfico de acurácia e perda do último treino">
+    <details id="det-log" hidden><summary>Log do treino</summary><pre id="log"></pre></details>
+  </section>
+  </div>
+
+  <section class="painel" id="col-teste">
+    <h2><span class="passo">3</span> Testar o modelo</h2>
+    <div class="abas" role="tablist" aria-label="De onde vem a imagem de teste">
+      <button role="tab" data-modo="camera" aria-selected="true">Câmera</button>
+      <button role="tab" data-modo="arquivo" aria-selected="false">Arquivo</button>
+      <button role="tab" data-modo="url" aria-selected="false">URL</button>
+    </div>
+    <div id="modo-camera">
+      <button id="btn-teste">Ligar teste ao vivo</button>
+    </div>
+    <div id="modo-arquivo" hidden>
+      <input type="file" id="arquivo-teste" accept="image/*" hidden>
+      <button type="button" id="soltar">Escolher imagem<span class="suave">ou arraste para cá, ou cole com Ctrl+V</span></button>
+    </div>
+    <form id="modo-url" hidden>
+      <input type="url" id="url-teste" placeholder="https://exemplo.com/foto.jpg" aria-label="URL da imagem" required>
+      <button type="submit" class="primario">Testar</button>
+    </form>
+    <figure id="previa" hidden><img alt="Prévia do teste"><figcaption></figcaption></figure>
+    <label class="limiar">Limiar <input type="range" id="limiar" min="0" max="1" step="0.05" value="0.8"> <span id="limiar-valor">80%</span></label>
+    <div id="veredito"><span class="detalhe">Ligue o teste para ver a previsão da câmera.</span></div>
+    <div id="barras"></div>
+    <p id="info-teste" class="suave"></p>
+  </section>
+</main>
+
+<footer>
+  As fotos são salvas em <code id="pasta-dados">dataset_new</code>; fotos e classes removidas vão para
+  <code id="pasta-lixeira">dataset_new_lixeira</code>. O treino roda o <code>treinar_dataset_new.py</code> e, ao terminar,
+  o modelo novo é salvo e passa a ser usado sem reiniciar a API.
+</footer>
+<div id="toast" role="status"></div>
+
+<script>
+const TAM = 224;  // fotos salvas e enviadas: quadrado central da câmera, 224x224 (como no Teachable Machine)
+const CORES = ["#e8710a", "#1a73e8", "#d01884", "#12b5cb", "#9334e6", "#188038", "#f9ab00", "#a50e0e"];
+const $ = s => document.querySelector(s);
+const enc = encodeURIComponent;
+const esperar = ms => new Promise(r => setTimeout(r, ms));
+const video = $("#video");
+const canvas = Object.assign(document.createElement("canvas"), { width: TAM, height: TAM });
+const ctx = canvas.getContext("2d");
+
+let dataset = {};        // { classe: [arquivos] }
+let classesModelo = [];  // classes do modelo em uso na API
+let classeAtiva = null;
+let fluxo = null;
+let pastaLixeira = "a lixeira";
+let recortarModelo = true;  // como o modelo em uso deixa a imagem quadrada (vem da API)
+
+// ---------------------------------------------------------------- utilidades
+let toastTimer;
+function aviso(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("on");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 4000);
+}
+async function detalhe(r) {
+  const j = await r.json().catch(() => null);
+  if (j && j.detail) return typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
+  return `HTTP ${r.status}`;
+}
+const cartao = classe => document.querySelector(`.classe[data-classe="${CSS.escape(classe)}"]`);
+
+// ---------------------------------------------------------------- status e dataset
+async function carregarStatus() {
+  const s = await (await fetch("/")).json();
+  $("#status").textContent = s.modelo_carregado
+    ? `modelo carregado: ${s.classes.join(", ")} · limiar padrão ${Math.round(s.limiar_padrao * 100)}%`
+    : "nenhum modelo carregado: a coleta funciona, o teste não";
+  $("#limiar").value = s.limiar_padrao; mostrarLimiar();
+  $("#pasta-dados").textContent = s.dados;
+  pastaLixeira = `${s.dados}_lixeira`;
+  $("#pasta-lixeira").textContent = pastaLixeira;
+  classesModelo = s.classes;
+  recortarModelo = s.recortar;
+  montarBarras(s.classes);
+  ajustarPrevia();
+  verificarModelo();
+}
+
+// avisa quando as classes do dataset não são as mesmas do modelo em uso
+function verificarModelo() {
+  const p = $("#aviso-modelo");
+  const doDataset = Object.keys(dataset).sort(), doModelo = [...classesModelo].sort();
+  const iguais = doDataset.length === doModelo.length && doDataset.every((c, i) => c === doModelo[i]);
+  p.hidden = iguais || !doDataset.length;
+  p.textContent = classesModelo.length
+    ? `O modelo em uso conhece: ${classesModelo.join(", ")}. As classes mudaram: treine de novo para usar as atuais.`
+    : "Ainda não há modelo treinado: colete fotos em pelo menos 2 classes e treine.";
+}
+
+async function carregarDataset() {
+  const j = await (await fetch("/dataset")).json();
+  dataset = j.classes;
+  renderizarClasses();
+}
+
+function renderizarClasses() {
+  const lista = $("#lista-classes");
+  lista.replaceChildren(...Object.keys(dataset).map(cartaoClasse));
+  if (!lista.children.length) lista.innerHTML = '<p class="suave">Nenhuma classe ainda: crie uma abaixo.</p>';
+  atualizarAlvo(); verificarEquilibrio(); verificarModelo();
+}
+
+function cartaoClasse(nome) {
+  const el = document.createElement("div");
+  el.className = "classe" + (nome === classeAtiva ? " ativa" : "");
+  el.dataset.classe = nome;
+  el.innerHTML = '<div class="classe-topo"><span class="classe-nome"></span><span class="classe-contagem"></span>' +
+                 '<button class="btn-usar"></button><button class="btn-excluir">Excluir</button></div>' +
+                 '<div class="miniaturas"></div>';
+  el.querySelector(".classe-nome").textContent = nome;
+  el.querySelector(".classe-nome").title = nome;
+  el.querySelector(".btn-usar").textContent = nome === classeAtiva ? "Selecionada" : "Gravar aqui";
+  el.querySelector(".btn-usar").onclick = () => selecionarClasse(nome);
+  el.querySelector(".btn-excluir").title = `Excluir a classe ${nome}`;
+  el.querySelector(".btn-excluir").onclick = () => excluirClasse(nome);
+  el.querySelector(".miniaturas").append(
+    ...dataset[nome].map(arq => miniatura(nome, arq, `/dataset/${enc(nome)}/${enc(arq)}?miniatura=120`)));
+  atualizarContagem(nome, el);
+  return el;
+}
+
+function miniatura(classe, arquivo, src) {
+  const fig = document.createElement("figure");
+  const img = Object.assign(new Image(), { src, loading: "lazy", alt: arquivo || "foto nova" });
+  const x = Object.assign(document.createElement("button"), { className: "apagar", textContent: "×", title: "Remover (vai para a lixeira)" });
+  x.onclick = () => remover(classe, fig);
+  fig.append(img, x);
+  if (arquivo) fig.dataset.arquivo = arquivo; else fig.classList.add("pendente");
+  return fig;
+}
+
+function atualizarContagem(classe, el = cartao(classe)) {
+  if (!el) return;
+  const n = el.querySelector(".miniaturas").children.length;
+  el.querySelector(".classe-contagem").textContent = `${n} foto${n === 1 ? "" : "s"}`;
+}
+
+function verificarEquilibrio() {
+  const contagens = Object.entries(dataset).map(([c]) => [c, cartao(c)?.querySelector(".miniaturas").children.length ?? 0]);
+  const p = $("#aviso-equilibrio");
+  if (contagens.length < 2) { p.hidden = true; return; }
+  const valores = contagens.map(([, n]) => n);
+  const max = Math.max(...valores), min = Math.min(...valores);
+  p.hidden = !(max > 0 && min < max * 0.67);
+  p.textContent = `Classes desequilibradas (${contagens.map(([c, n]) => `${c}: ${n}`).join(", ")}). ` +
+                  "Tente deixar quantidades parecidas.";
+}
+
+function selecionarClasse(nome) {
+  classeAtiva = nome;
+  document.querySelectorAll(".classe").forEach(el => {
+    const ativa = el.dataset.classe === nome;
+    el.classList.toggle("ativa", ativa);
+    el.querySelector(".btn-usar").textContent = ativa ? "Selecionada" : "Gravar aqui";
+  });
+  atualizarAlvo();
+}
+
+function atualizarAlvo() {
+  const pronto = classeAtiva && dataset[classeAtiva] && cameraPronta();
+  $("#btn-gravar").disabled = !pronto;
+  $("#alvo").innerHTML = classeAtiva ? "Gravando em: <strong></strong>" : "Escolha uma classe à esquerda para gravar.";
+  if (classeAtiva) $("#alvo strong").textContent = classeAtiva;
+}
+
+$("#form-classe").onsubmit = e => {
+  e.preventDefault();
+  const nome = $("#nova-classe").value.trim().replace(/\s+/g, "_");
+  if (!nome) return;
+  if (!/^[\p{L}\p{N}\p{M}_-]{1,60}$/u.test(nome)) return aviso("Nome inválido: use letras, números, _ ou -");
+  if (!dataset[nome]) { dataset[nome] = []; classeAtiva = nome; renderizarClasses(); }
+  else selecionarClasse(nome);
+  $("#nova-classe").value = "";
+};
+
+async function excluirClasse(nome) {
+  if (timerGravacao) return aviso("Pare de gravar antes de excluir uma classe.");
+  const n = cartao(nome)?.querySelector(".miniaturas").children.length ?? 0;
+  const pergunta = n
+    ? `Excluir a classe "${nome}" e ${n === 1 ? "sua única foto" : `suas ${n} fotos`}?\n\nA pasta vai para ${pastaLixeira}, não é apagada.`
+    : `Excluir a classe "${nome}"?`;
+  if (!confirm(pergunta)) return;
+  await fila;  // espera terminar o envio de fotos que ainda estão indo para essa classe
+  const r = await fetch(`/dataset/${enc(nome)}`, { method: "DELETE" });
+  // 404 = a classe só existia na página (criada, mas ainda sem fotos salvas)
+  if (!r.ok && r.status !== 404) return aviso(`Não foi possível excluir: ${await detalhe(r)}`);
+  delete dataset[nome];
+  if (classeAtiva === nome) classeAtiva = null;
+  renderizarClasses();
+  aviso(`Classe "${nome}" excluída.`);
+}
+
+async function remover(classe, fig) {
+  const arquivo = fig.dataset.arquivo;
+  try {
+    const r = await fetch(`/dataset/${enc(classe)}/${enc(arquivo)}`, { method: "DELETE" });
+    if (!r.ok) throw new Error(await detalhe(r));
+    dataset[classe] = dataset[classe].filter(a => a !== arquivo);
+    fig.remove(); atualizarContagem(classe); verificarEquilibrio();
+  } catch (err) { aviso(`Não foi possível remover: ${err.message}`); }
+}
+
+// ---------------------------------------------------------------- câmera
+const cameraPronta = () => video.readyState >= 2 && video.videoWidth > 0;
+
+async function iniciarCamera(deviceId) {
+  const avisoCam = $("#aviso-camera");
+  if (!navigator.mediaDevices?.getUserMedia) {
+    avisoCam.textContent = "O navegador só libera a câmera em https ou em http://127.0.0.1 / localhost.";
+    return;
+  }
+  if (fluxo) fluxo.getTracks().forEach(t => t.stop());
+  avisoCam.hidden = false; avisoCam.textContent = "Iniciando a câmera…";
+  try {
+    fluxo = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { deviceId: deviceId ? { exact: deviceId } : undefined, width: { ideal: 1280 }, height: { ideal: 720 } },
+    });
+  } catch (err) {
+    avisoCam.textContent = {
+      NotAllowedError: "Permissão da câmera negada. Libere no ícone ao lado do endereço e recarregue a página.",
+      NotFoundError: "Nenhuma câmera encontrada.",
+      NotReadableError: "A câmera está em uso por outro programa (Câmera do Windows, Teams…). Feche-o e recarregue.",
+    }[err.name] || `Erro ao abrir a câmera: ${err.message}`;
+    return;
+  }
+  video.srcObject = fluxo;
+  await video.play().catch(() => {});
+  avisoCam.hidden = true;
+  const atual = fluxo.getVideoTracks()[0].getSettings().deviceId;
+  const cameras = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+  const sel = $("#sel-camera");
+  sel.replaceChildren(...cameras.map((d, i) => new Option(d.label || `Câmera ${i + 1}`, d.deviceId, false, d.deviceId === atual)));
+  sel.hidden = cameras.length < 2;
+  atualizarAlvo();
+}
+$("#sel-camera").onchange = e => iniciarCamera(e.target.value);
+$("#espelhar").onchange = e => $("#quadro").classList.toggle("espelhado", e.target.checked);
+video.addEventListener("loadeddata", atualizarAlvo);
+
+// recorta o quadrado central do vídeo (o mesmo que aparece na tela) e reduz para 224x224
+function capturar() {
+  if (!cameraPronta()) return Promise.resolve(null);
+  const w = video.videoWidth, h = video.videoHeight, s = Math.min(w, h);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(video, (w - s) / 2, (h - s) / 2, s, s, 0, 0, TAM, TAM);
+  return new Promise(res => canvas.toBlob(res, "image/jpeg", 0.92));
+}
+
+// ---------------------------------------------------------------- gravação (segure para gravar)
+const btnGravar = $("#btn-gravar");
+let timerGravacao = null, gravadasAgora = 0, fila = Promise.resolve();
+
+function iniciarGravacao(e) {
+  if (btnGravar.disabled || timerGravacao) return;
+  e.preventDefault();
+  gravadasAgora = 0;
+  btnGravar.classList.add("gravando"); btnGravar.textContent = "Gravando… solte para parar";
+  $("#quadro").classList.add("gravando-agora");
+  gravarUma();
+  timerGravacao = setInterval(gravarUma, 1000 / Number($("#fps").value));
+}
+function pararGravacao() {
+  if (!timerGravacao) return;
+  clearInterval(timerGravacao); timerGravacao = null;
+  btnGravar.classList.remove("gravando"); btnGravar.textContent = "Segure para gravar";
+  $("#quadro").classList.remove("gravando-agora");
+}
+btnGravar.addEventListener("pointerdown", e => { btnGravar.setPointerCapture(e.pointerId); iniciarGravacao(e); });
+["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => btnGravar.addEventListener(ev, pararGravacao));
+btnGravar.addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && !e.repeat) iniciarGravacao(e); });
+btnGravar.addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") pararGravacao(); });
+btnGravar.addEventListener("contextmenu", e => e.preventDefault());
+window.addEventListener("blur", pararGravacao);
+
+async function gravarUma() {
+  const classe = classeAtiva;
+  const blob = await capturar();
+  const el = cartao(classe);
+  if (!blob || !el) return;
+  $("#flash").classList.add("on"); requestAnimationFrame(() => $("#flash").classList.remove("on"));
+  const fig = miniatura(classe, null, URL.createObjectURL(blob));
+  el.querySelector(".miniaturas").prepend(fig);
+  atualizarContagem(classe, el); verificarEquilibrio();
+  $("#gravadas").textContent = `${++gravadasAgora} nesta gravação`;
+  fila = fila.then(() => enviar(classe, blob, fig));  // envia em ordem, uma por vez
+}
+
+async function enviar(classe, blob, fig) {
+  const fd = new FormData(); fd.append("fotos", blob, "camera.jpg");
+  try {
+    const r = await fetch(`/dataset/${enc(classe)}`, { method: "POST", body: fd });
+    if (!r.ok) throw new Error(await detalhe(r));
+    const nome = (await r.json()).salvas[0];
+    fig.dataset.arquivo = nome; fig.classList.remove("pendente");
+    dataset[classe].unshift(nome);
+  } catch (err) {
+    fig.remove(); atualizarContagem(classe); verificarEquilibrio();
+    aviso(`Foto não salva: ${err.message}`);
+  }
+}
+
+// ---------------------------------------------------------------- teste ao vivo
+let testando = false;
+const mostrarLimiar = () => { $("#limiar-valor").textContent = `${Math.round($("#limiar").value * 100)}%`; };
+$("#limiar").oninput = mostrarLimiar;
+
+function montarBarras(classes) {
+  $("#barras").replaceChildren(...classes.map((c, i) => {
+    const linha = document.createElement("div");
+    linha.className = "barra"; linha.dataset.classe = c; linha.style.setProperty("--cor", CORES[i % CORES.length]);
+    linha.innerHTML = '<span class="barra-nome"></span><div class="barra-trilho"><div class="barra-cheia"></div></div><span class="barra-valor">–</span>';
+    linha.querySelector(".barra-nome").textContent = c; linha.querySelector(".barra-nome").title = c;
+    return linha;
+  }));
+}
+
+function mostrarVeredito(principal, detalheTxt, ok) {
+  const v = $("#veredito"); v.className = ok ? "ok" : "";
+  v.innerHTML = '<span class="principal"></span><span class="detalhe"></span>';
+  v.querySelector(".principal").textContent = principal;
+  v.querySelector(".detalhe").textContent = detalheTxt;
+}
+
+function limparBarras() {
+  document.querySelectorAll(".barra").forEach(linha => {
+    linha.querySelector(".barra-cheia").style.width = "0";
+    linha.querySelector(".barra-valor").textContent = "–";
+    linha.classList.remove("melhor");
+  });
+}
+
+function limparResultado(msg) {
+  limparBarras();
+  const v = $("#veredito"); v.className = "";
+  v.innerHTML = '<span class="detalhe"></span>';
+  v.querySelector(".detalhe").textContent = msg;
+  $("#info-teste").textContent = "";
+}
+
+function mostrarResultado(j, info) {
+  for (const [c, p] of Object.entries(j.probabilidades)) {
+    const linha = document.querySelector(`.barra[data-classe="${CSS.escape(c)}"]`);
+    if (!linha) continue;
+    linha.querySelector(".barra-cheia").style.width = `${(p * 100).toFixed(1)}%`;
+    linha.querySelector(".barra-valor").textContent = `${Math.round(p * 100)}%`;
+    linha.classList.toggle("melhor", c === j.melhor_palpite);
+  }
+  const pct = v => `${Math.round(v * 100)}%`;
+  if (j.reconhecido) mostrarVeredito(j.classe, `${pct(j.confianca)} de confiança`, true);
+  else mostrarVeredito("Não reconhecido", `melhor palpite: ${j.melhor_palpite} (${pct(j.confianca)}), abaixo do limiar de ${pct(j.limiar)}`, false);
+  $("#info-teste").textContent = info;
+}
+
+function alternarTeste(ligar) {
+  testando = ligar;
+  const b = $("#btn-teste");
+  b.textContent = ligar ? "Desligar teste" : "Ligar teste ao vivo";
+  b.classList.toggle("ligado", ligar);
+  if (ligar) loopTeste();
+}
+$("#btn-teste").onclick = () => alternarTeste(!testando);
+
+async function loopTeste() {
+  while (testando) {
+    const t0 = performance.now();
+    const blob = await capturar();
+    if (!blob) { await esperar(300); continue; }
+    const fd = new FormData(); fd.append("imagem", blob, "camera.jpg"); fd.append("limiar", $("#limiar").value);
+    try {
+      const r = await fetch("/prever", { method: "POST", body: fd });
+      if (!r.ok) {
+        const msg = await detalhe(r);
+        if (r.status === 503) { mostrarVeredito("Sem modelo", msg, false); alternarTeste(false); return; }
+        throw new Error(msg);
+      }
+      if (testando) mostrarResultado(await r.json(), `${Math.round(performance.now() - t0)} ms por previsão`);
+    } catch (err) {
+      mostrarVeredito("Erro", err.message, false);
+      await esperar(1500);
+    }
+    await esperar(Math.max(0, 150 - (performance.now() - t0)));  // no máximo ~6 previsões por segundo
+  }
+}
+
+// ---------------------------------------------------------------- teste com arquivo ou url
+let modoTeste = "camera";   // camera | arquivo | url
+let ultimoTeste = null;     // refaz o último teste de arquivo/url (quando o limiar muda ou chega um modelo novo)
+let numeroPedido = 0;       // descarta respostas atrasadas: só vale a do pedido mais recente
+let previaBlob = null;
+const MSG_MODO = {
+  camera: "Ligue o teste para ver a previsão da câmera.",
+  arquivo: "Escolha, arraste ou cole (Ctrl+V) uma imagem.",
+  url: "Cole a url de uma imagem e clique em Testar.",
+};
+
+function trocarModo(modo) {
+  if (modo === modoTeste) return;
+  modoTeste = modo;
+  alternarTeste(false);  // a câmera para de enviar previsões fora do modo câmera
+  document.querySelectorAll(".abas [role=tab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.modo === modo)));
+  $("#modo-camera").hidden = modo !== "camera";
+  $("#modo-arquivo").hidden = modo !== "arquivo";
+  $("#modo-url").hidden = modo !== "url";
+  ultimoTeste = null; numeroPedido++;
+  mostrarPrevia(null);
+  limparResultado(MSG_MODO[modo]);
+}
+document.querySelectorAll(".abas [role=tab]").forEach(b => { b.onclick = () => trocarModo(b.dataset.modo); });
+
+// a prévia mostra a imagem do jeito que o modelo vai vê-la: só o quadrado central ou a imagem inteira achatada
+function mostrarPrevia(src) {
+  if (previaBlob) { URL.revokeObjectURL(previaBlob); previaBlob = null; }
+  $("#previa").hidden = !src;
+  if (!src) return;
+  if (src.startsWith("blob:")) previaBlob = src;
+  $("#previa img").src = src;
+  ajustarPrevia();
+}
+function ajustarPrevia() {
+  $("#previa").classList.toggle("achatar", !recortarModelo);
+  $("#previa figcaption").textContent = recortarModelo
+    ? "o modelo vê só o quadrado central" : "o modelo vê a imagem inteira, achatada num quadrado";
+}
+// alguns sites não deixam exibir a imagem em outra página; a API baixa por conta própria, então o teste segue
+$("#previa img").onerror = () => { $("#previa").hidden = true; };
+
+async function pedirPrevisao(opcoes, descrever) {
+  const meu = ++numeroPedido;
+  const t0 = performance.now();
+  $("#info-teste").textContent = "analisando…";
+  try {
+    const r = await fetch("/prever", { method: "POST", ...opcoes });
+    const resposta = r.ok ? await r.json() : await detalhe(r);  // o resultado, ou a mensagem de erro da API
+    if (meu !== numeroPedido) return;
+    if (!r.ok) {
+      limparBarras(); $("#info-teste").textContent = "";
+      return mostrarVeredito(r.status === 503 ? "Sem modelo" : "Não foi possível testar", resposta, false);
+    }
+    mostrarResultado(resposta, descrever(Math.round(performance.now() - t0)));
+  } catch (err) {
+    if (meu !== numeroPedido) return;
+    limparBarras(); $("#info-teste").textContent = "";
+    mostrarVeredito("Erro", err.message, false);
+  }
+}
+
+function testarArquivo(arquivo) {
+  trocarModo("arquivo");
+  mostrarPrevia(URL.createObjectURL(arquivo));
+  const nome = arquivo.name || "imagem colada";
+  ultimoTeste = () => {
+    const fd = new FormData(); fd.append("imagem", arquivo, nome); fd.append("limiar", $("#limiar").value);
+    return pedirPrevisao({ body: fd }, ms => `${nome} · ${ms} ms`);
+  };
+  ultimoTeste();
+}
+
+function testarUrl(url) {
+  trocarModo("url");
+  $("#url-teste").value = url;
+  mostrarPrevia(url);
+  // aqui o pedido vai em JSON, o outro formato que a API aceita (o arquivo vai em multipart/form-data)
+  ultimoTeste = () => pedirPrevisao(
+    { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url, limiar: Number($("#limiar").value) }) },
+    ms => `imagem baixada pela API · ${ms} ms, contando o download`);
+  ultimoTeste();
+}
+
+$("#soltar").onclick = () => $("#arquivo-teste").click();
+$("#arquivo-teste").onchange = e => {
+  const arquivo = e.target.files[0];
+  e.target.value = "";  // permite escolher o mesmo arquivo de novo
+  if (arquivo) testarArquivo(arquivo);
+};
+$("#modo-url").onsubmit = e => { e.preventDefault(); testarUrl($("#url-teste").value.trim()); };
+function refazerUltimoTeste() {
+  if (modoTeste !== "camera" && ultimoTeste) ultimoTeste();  // a câmera não precisa: ela já testa sem parar
+}
+$("#limiar").addEventListener("change", refazerUltimoTeste);
+
+// arrastar para o painel de teste: um arquivo de imagem, ou uma imagem/link vindo de outra aba do navegador
+const painelTeste = $("#col-teste");
+const ehUrl = texto => /^https?:\/\/\S+$/i.test(texto);
+painelTeste.addEventListener("dragover", e => { e.preventDefault(); painelTeste.classList.add("arrastando"); });
+painelTeste.addEventListener("dragleave", e => { if (!painelTeste.contains(e.relatedTarget)) painelTeste.classList.remove("arrastando"); });
+painelTeste.addEventListener("drop", e => {
+  e.preventDefault(); painelTeste.classList.remove("arrastando");
+  const arquivos = [...e.dataTransfer.files];
+  if (arquivos.length) return testarArquivo(arquivos.find(f => f.type.startsWith("image/")) || arquivos[0]);
+  const url = (e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain")).split(/\r?\n/)[0].trim();
+  if (ehUrl(url)) return testarUrl(url);
+  aviso("Solte aqui um arquivo de imagem ou o link de uma imagem.");
+});
+// soltar um arquivo fora do painel faria o navegador abrir a imagem no lugar da página
+window.addEventListener("dragover", e => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); });
+window.addEventListener("drop", e => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); });
+
+// colar (Ctrl+V) uma imagem copiada, ou o link de uma imagem quando a aba URL está aberta
+document.addEventListener("paste", e => {
+  if (e.target.closest?.("input, textarea")) return;  // colar texto nos campos continua normal
+  const arquivo = [...e.clipboardData.files].find(f => f.type.startsWith("image/"));
+  if (arquivo) { e.preventDefault(); return testarArquivo(arquivo); }
+  const texto = e.clipboardData.getData("text").trim();
+  if (modoTeste === "url" && ehUrl(texto)) { e.preventDefault(); testarUrl(texto); }
+});
+
+// ---------------------------------------------------------------- treino
+let estadoTreinoAnterior = null, timerTreino = null;
+
+$("#btn-treinar").onclick = async () => {
+  const epocas = Number($("#epocas").value) || 50;
+  const r = await fetch("/treinar", { method: "POST", headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({ epocas }) });
+  if (!r.ok) return aviso(await detalhe(r));
+  await mostrarTreino(await r.json());
+  acompanharTreino();
+};
+
+$("#btn-cancelar").onclick = async () => {
+  if (!confirm("Cancelar o treino? O modelo atual continua em uso.")) return;
+  const r = await fetch("/treinar/cancelar", { method: "POST" });
+  if (!r.ok) aviso(await detalhe(r));
+};
+
+function acompanharTreino() {
+  clearTimeout(timerTreino);
+  const passo = async () => {
+    try {
+      const s = await (await fetch("/treinar")).json();
+      await mostrarTreino(s);
+      if (s.estado === "treinando") timerTreino = setTimeout(passo, 1000);
+    } catch { timerTreino = setTimeout(passo, 2000); }
+  };
+  passo();
+}
+
+async function mostrarTreino(s) {
+  const anterior = estadoTreinoAnterior;
+  estadoTreinoAnterior = s.estado;
+  const treinando = s.estado === "treinando";
+  const pct = v => (v == null ? "–" : `${Math.round(v * 100)}%`);
+  const fotos = Object.values(s.fotos || {}).reduce((a, b) => a + b, 0);
+  const nClasses = Object.keys(s.fotos || {}).length;
+  const segundos = `${Math.round(s.duracao_s || 0)} s`;
+
+  $("#btn-treinar").disabled = treinando;
+  $("#btn-treinar").textContent = treinando ? "Treinando…" : "Treinar modelo";
+  $("#btn-cancelar").hidden = !treinando;
+  $("#epocas").disabled = treinando;
+  $("#progresso").hidden = !treinando;
+  $("#progresso-cheio").style.width = `${s.total ? (100 * (s.epoca || 0)) / s.total : 0}%`;
+
+  const msg = $("#treino-msg");
+  msg.className = { concluido: "ok", erro: "erro" }[s.estado] || "suave";
+  if (treinando) {
+    msg.textContent = s.epoca
+      ? `Época ${s.epoca} de ${s.total} · acurácia ${pct(s.acuracia)} · perda ${s.perda.toFixed(3)} · ${segundos}`
+      : `Preparando ${fotos} fotos de ${nClasses} classes… (${segundos})`;
+  } else if (s.estado === "concluido") {
+    msg.textContent = `Pronto em ${segundos}: ${fotos} fotos de ${nClasses} classes, acurácia nas fotos de treino ` +
+                      `${pct(s.acuracia)}. O modelo novo já está em uso: use o teste ao vivo para ver como ele vai em imagens novas.`;
+  } else if (s.estado === "erro") {
+    msg.textContent = `O treino falhou: ${s.erro}`;
+    $("#det-log").open = true;
+  } else if (s.estado === "cancelado") {
+    msg.textContent = "Treino cancelado: o modelo anterior continua em uso.";
+  }
+
+  if (s.log && s.log.length) {
+    $("#det-log").hidden = false;
+    const pre = $("#log");
+    const estavaNoFim = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 20;
+    pre.textContent = s.log.join("\n");
+    if (estavaNoFim) pre.scrollTop = pre.scrollHeight;
+  }
+
+  if (anterior === "treinando" && s.estado === "concluido") {
+    $("#grafico").src = `/treinar/grafico?t=${s.fim}`;  // ?t= evita mostrar o gráfico antigo do cache
+    await carregarStatus();  // classes do modelo novo nas barras do teste
+    refazerUltimoTeste();  // a mesma imagem de arquivo/url, agora no modelo novo
+    aviso("Modelo treinado e já em uso.");
+  }
+}
+
+// gráfico do último treino (se houver): só aparece quando a imagem carregar
+$("#grafico").onload = () => { $("#grafico").hidden = false; };
+$("#grafico").onerror = () => { $("#grafico").hidden = true; };
+
+// ---------------------------------------------------------------- início
+carregarStatus().catch(err => { $("#status").textContent = `API indisponível: ${err.message}`; });
+carregarDataset().catch(err => aviso(`Não foi possível listar as fotos: ${err.message}`));
+fetch("/treinar").then(r => r.json()).then(async s => {
+  await mostrarTreino(s);
+  if (s.estado === "treinando") acompanharTreino();  // a página foi recarregada no meio de um treino
+}).catch(() => {});
+$("#grafico").src = `/treinar/grafico?t=${Date.now()}`;
+iniciarCamera();
+</script>
+</body>
+</html>

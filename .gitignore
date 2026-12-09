@@ -1,0 +1,24 @@
+# Ambiente virtual e cache do Python (recrie com: python -m venv .venv && pip install -r requirements.txt)
+.venv/
+__pycache__/
+*.pyc
+
+# Fotos: ficam só no computador. Cada pessoa coleta as suas (pela página /camera ou copiando para dataset_new/<classe>/)
+dataset*/
+fotos_novas/
+*_lixeira/
+
+# Modelo treinado e a pasta temporária do treino pela página: são gerados pelo treinar_dataset_new.py
+saida*/
+*_treinando/
+.vs/
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+node_modules/
+response.json
+Thumbs.db
+.claude/settings.local.json
